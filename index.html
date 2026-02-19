@@ -77,7 +77,7 @@
         }
 
         // Socket logic (Replace URL with your server URL once hosted)
-        const socket = io('http://localhost:3000'); 
+        const socket = io('https://ers-server-code.onrender.com'); 
         let myId = null;
 
         socket.on('connect', () => { myId = socket.id; });
