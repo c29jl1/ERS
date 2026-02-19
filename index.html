@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Egyptian Rat Screw Online</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        :root { --bg: #064e3b; --accent: #fbbf24; }
+        body { font-family: sans-serif; background: var(--bg); color: white; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        nav { background: rgba(0,0,0,0.5); width: 100%; padding: 15px; text-align: center; }
+        nav button { background: none; border: 2px solid white; color: white; padding: 10px 20px; margin: 0 10px; cursor: pointer; font-weight: bold; border-radius: 5px;}
+        nav button:hover { background: white; color: black; }
+        
+        .page { display: none; width: 100%; max-width: 600px; padding: 20px; box-sizing: border-box; }
+        .active { display: block; }
+        
+        /* Game Styles */
+        #pile-container { height: 250px; display: flex; justify-content: center; align-items: center; margin: 40px 0; position: relative; }
+        .card { width: 120px; height: 180px; background: white; color: black; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 2.5rem; font-weight: bold; position: absolute; box-shadow: 0 5px 15px rgba(0,0,0,0.5); border: 2px solid #ccc;}
+        .red { color: #ef4444; }
+        .controls { display: flex; gap: 10px; justify-content: center; }
+        .btn { padding: 15px 30px; font-size: 1.2rem; cursor: pointer; border: none; border-radius: 5px; font-weight: bold; }
+        .btn-play { background: white; color: black; }
+        .btn-slap { background: #ef4444; color: white; }
+        
+        /* Rules Styles */
+        .rules-content { background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <nav>
+        <button onclick="showPage('game-page')">Play Game</button>
+        <button onclick="showPage('rules-page')">Read Rules</button>
+    </nav>
+
+    <div id="game-page" class="page active">
+        <h1 style="text-align: center;">ERS Multiplayer</h1>
+        <div style="display: flex; justify-content: space-between; font-size: 1.2rem; font-weight: bold;">
+            <div>Opponent: <span id="p2-count">0</span></div>
+            <div id="turn-indicator" style="color: var(--accent);">Waiting for players...</div>
+            <div>You: <span id="p1-count">0</span></div>
+        </div>
+
+        <div id="pile-container">
+            <div id="pile" class="card" style="background: transparent; border: 2px dashed white; color: white;">Empty</div>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-play" id="btn-play" onclick="playCard()">Play Card</button>
+            <button class="btn btn-slap" id="btn-slap" onclick="slapPile()">SLAP!</button>
+        </div>
+    </div>
+
+    <div id="rules-page" class="page">
+        <h1>Official ERS Rules</h1>
+        <div class="rules-content">
+            <h3>How to Play</h3>
+            <p>Players take turns placing cards face up in the center pile. If a Face Card (J, Q, K, A) is played, the next player must play another face card within a certain number of tries (J=1, Q=2, K=3, A=4). If they fail, the original player takes the pile.</p>
+            <h3>When to Slap</h3>
+            <ul>
+                <li><strong>Doubles:</strong> Two cards of the same value in a row (e.g., 5, 5).</li>
+                <li><strong>Sandwiches:</strong> Two cards of the same value with one card in between (e.g., 5, 8, 5).</li>
+                <li><strong>Tens:</strong> Two consecutive cards that add up to 10 (e.g., 6, 4).</li>
+                <li><strong>Marriages:</strong> A King and Queen played consecutively.</li>
+                <li><strong>Top/Bottom:</strong> The first card of the pile matches the card just played.</li>
+            </ul>
+            <p><em>Penalty:</em> If you slap incorrectly, you must "burn" a card by placing your top card at the bottom of the pile.</p>
+        </div>
+    </div>
+
+    <script>
+        // Page Navigation
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+        }
+
+        // Socket logic (Replace URL with your server URL once hosted)
+        const socket = io('http://localhost:3000'); 
+        let myId = null;
+
+        socket.on('connect', () => { myId = socket.id; });
+
+        socket.on('updateState', (state) => {
+            const myIndex = state.players.findIndex(p => p.id === myId);
+            const oppIndex = myIndex === 0 ? 1 : 0;
+
+            if (state.players.length < 2) {
+                document.getElementById('turn-indicator').innerText = "Waiting for Opponent...";
+                return;
+            }
+
+            document.getElementById('p1-count').innerText = state.players[myIndex]?.hand.length || 0;
+            document.getElementById('p2-count').innerText = state.players[oppIndex]?.hand.length || 0;
+            
+            document.getElementById('turn-indicator').innerText = state.turnIndex === myIndex ? "YOUR TURN" : "OPPONENT'S TURN";
+
+            const pileDiv = document.getElementById('pile');
+            if (state.pile.length > 0) {
+                const top = state.pile[0];
+                const isRed = top.s === "♥" || top.s === "♦";
+                pileDiv.innerHTML = `<span class="${isRed ? 'red' : ''}">${top.v}${top.s}</span>`;
+                pileDiv.style.background = "white";
+                pileDiv.style.border = "2px solid #ccc";
+            } else {
+                pileDiv.innerHTML = "Empty";
+                pileDiv.style.background = "transparent";
+                pileDiv.style.border = "2px dashed white";
+            }
+        });
+
+        socket.on('notification', (msg) => {
+            // Optional: Add a toast notification here
+            console.log(msg);
+        });
+
+        function playCard() { socket.emit('playCard'); }
+        function slapPile() { socket.emit('slap'); }
+
+        // Keyboard support for faster play
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') { playCard(); e.preventDefault(); }
+            if (e.key === 'Enter') { slapPile(); e.preventDefault(); }
+        });
+    </script>
+</body>
+</html>
